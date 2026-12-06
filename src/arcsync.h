@@ -33,6 +33,7 @@ typedef struct {
 	const char *library;
 	const char *dir;
 	const char *out;
+	const char *out_dir;  /* write the tree to a folder, no ISO */
 	arcsync_media_t media;
 	int split;
 	const char *volume_name;
@@ -50,6 +51,9 @@ typedef struct {
 	int json;
 	int force;
 	int burn;
+	int verify;
+	int media_set;  /* --media given explicitly */
+	int out_set;    /* --out given explicitly */
 	int help;
 	int version;
 	int demo;
@@ -68,6 +72,7 @@ typedef struct arcsync_asset {
 	char *thumb_rel;    /* thumbs/<id>.jpg */
 	int missing;
 	int derivative; /* 1 = local preview, not camera original */
+	int disc;       /* 1-based disc in the set (0 = unplanned) */
 } arcsync_asset_t;
 
 typedef struct arcsync_album {
@@ -145,6 +150,13 @@ int arcsync_make_thumbs(arcsync_catalog_t *cat, const arcsync_stage_t *st,
     const arcsync_opts_t *opts);
 int arcsync_write_html(const arcsync_catalog_t *cat, const arcsync_stage_t *st,
     const arcsync_opts_t *opts, int disc_n, int disc_m, uint64_t vol_bytes);
+int arcsync_write_set_index(const arcsync_catalog_t *set, const size_t *order,
+    const arcsync_stage_t *st, const arcsync_opts_t *opts, int disc_n, int disc_m);
+int arcsync_copy_file(const char *src, const char *dst);
+int arcsync_verify_tree(const arcsync_catalog_t *cat, const char *root,
+    const arcsync_opts_t *opts);
+int arcsync_verify_iso(const arcsync_catalog_t *cat, const char *iso_path,
+    const arcsync_opts_t *opts);
 int arcsync_write_sidecar(const arcsync_catalog_t *cat, const arcsync_stage_t *st,
     const arcsync_opts_t *opts);
 int arcsync_make_iso(const arcsync_stage_t *st, const arcsync_opts_t *opts,

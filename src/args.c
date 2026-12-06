@@ -68,16 +68,19 @@ void
 arcsync_print_help(void)
 {
 	fputs(
-"arcsync 1.1.0 — archive a photo library to a hybrid CD/DVD ISO\n"
+"arcsync " ARCSYNC_VERSION " — archive a photo library to a hybrid CD/DVD ISO\n"
 "\n"
 "usage: arcsync [options]\n"
 "\n"
 "  --library PATH     Photos library (.photoslibrary)\n"
 "  --dir PATH         plain photo folder instead of Photos\n"
 "  --out PATH         output .iso (default ./arcsync-YYYYMMDD.iso)\n"
+"  --out-dir DIR      write the archive into a folder/volume, no ISO\n"
+"                     (never overwrites; --media defaults to none)\n"
 "  --media TYPE       cd | dvd | dvd-dl | bd | none   (default dvd)\n"
 "  --split            emit multiple volumes if needed\n"
 "  --burn             after writing ISO, burn with hdiutil (optical drive)\n"
+"  --verify           re-read every written file and compare to source\n"
 "  --volume-name N    disc label\n"
 "  --from DATE        include capture dates on/after YYYY-MM-DD\n"
 "  --to DATE          include capture dates on/before YYYY-MM-DD\n"
@@ -125,6 +128,8 @@ arcsync_parse_args(int argc, char **argv, arcsync_opts_t *opts)
 		{ "help",            no_argument,       NULL, 'h' },
 		{ "version",         no_argument,       NULL, 1018 },
 		{ "demo",            no_argument,       NULL, 1019 },
+		{ "out-dir",         required_argument, NULL, 1020 },
+		{ "verify",          no_argument,       NULL, 1021 },
 		{ NULL, 0, NULL, 0 }
 	};
 
@@ -134,7 +139,7 @@ arcsync_parse_args(int argc, char **argv, arcsync_opts_t *opts)
 		switch (c) {
 		case 1000: opts->library = optarg; break;
 		case 1001: opts->dir = optarg; break;
-		case 1002: opts->out = optarg; break;
+		case 1002: opts->out = optarg; opts->out_set = 1; break;
 		case 1003: {
 			arcsync_media_t m = parse_media(optarg);
 			if ((int)m < 0) {
@@ -142,6 +147,7 @@ arcsync_parse_args(int argc, char **argv, arcsync_opts_t *opts)
 				return 1;
 			}
 			opts->media = m;
+			opts->media_set = 1;
 			break;
 		}
 		case 1004: opts->split = 1; break;
@@ -176,6 +182,8 @@ arcsync_parse_args(int argc, char **argv, arcsync_opts_t *opts)
 		case 1017: opts->burn = 1; break;
 		case 1018: opts->version = 1; break;
 		case 1019: opts->demo = 1; break;
+		case 1020: opts->out_dir = optarg; break;
+		case 1021: opts->verify = 1; break;
 		case 'n': opts->dry_run = 1; break;
 		case 'v': opts->verbose = 1; break;
 		case 'q': opts->quiet = 1; break;
@@ -197,6 +205,19 @@ arcsync_parse_args(int argc, char **argv, arcsync_opts_t *opts)
 	if (opts->library && opts->dir) {
 		fprintf(stderr, "arcsync: --library and --dir are mutually exclusive\n");
 		return 1;
+	}
+
+	if (opts->out_dir) {
+		if (opts->out_set) {
+			fprintf(stderr, "arcsync: --out and --out-dir are mutually exclusive\n");
+			return 1;
+		}
+		if (opts->burn) {
+			fprintf(stderr, "arcsync: --burn needs an ISO; drop --out-dir\n");
+			return 1;
+		}
+		if (!opts->media_set)
+			opts->media = ARCSYNC_MEDIA_NONE;
 	}
 
 	if (!opts->out) {

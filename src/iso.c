@@ -109,3 +109,48 @@ arcsync_burn_iso(const char *iso_path, const arcsync_opts_t *opts)
 	return run_argv(argv, opts);
 #endif
 }
+
+/* Attach the ISO read-only at a private mount point and compare every file. */
+int
+arcsync_verify_iso(const arcsync_catalog_t *cat, const char *iso_path,
+    const arcsync_opts_t *opts)
+{
+#ifdef _WIN32
+	(void)cat; (void)iso_path;
+	if (!opts->quiet)
+		fprintf(stderr, "arcsync: --verify of an ISO needs macOS; use --out-dir on Windows\n");
+	return 0;
+#else
+	char *mnt, *argv[10];
+	int rc, drc;
+	const char *tmp = getenv("TMPDIR");
+	mnt = arcsync_aprintf("%s/arcsync-%d-verify", tmp && *tmp ? tmp : "/tmp", (int)getpid());
+	if (arcsync_mkdir_p(mnt) != 0) {
+		free(mnt);
+		return 4;
+	}
+	argv[0] = "/usr/bin/hdiutil";
+	argv[1] = "attach";
+	argv[2] = "-readonly";
+	argv[3] = "-nobrowse";
+	argv[4] = "-quiet";
+	argv[5] = "-mountpoint";
+	argv[6] = mnt;
+	argv[7] = (char *)iso_path;
+	argv[8] = NULL;
+	rc = run_argv(argv, opts);
+	if (rc == 0) {
+		rc = arcsync_verify_tree(cat, mnt, opts);
+		argv[1] = "detach";
+		argv[2] = "-quiet";
+		argv[3] = mnt;
+		argv[4] = NULL;
+		drc = run_argv(argv, opts);
+		if (rc == 0)
+			rc = drc;
+	}
+	rmdir(mnt);
+	free(mnt);
+	return rc;
+#endif
+}

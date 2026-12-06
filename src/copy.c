@@ -111,3 +111,69 @@ arcsync_copy_assets(const arcsync_catalog_t *cat, const arcsync_stage_t *st,
 	}
 	return 0;
 }
+
+int
+arcsync_copy_file(const char *src, const char *dst)
+{
+#ifdef _WIN32
+	return CopyFileA(src, dst, TRUE) ? 0 : -1;
+#else
+	if (copyfile(src, dst, NULL, COPYFILE_DATA | COPYFILE_EXCL) != 0)
+		return -1;
+	chmod(dst, 0644);
+	return 0;
+#endif
+}
+
+/* 1 = identical bytes, 0 = differ or unreadable */
+static int
+same_bytes(const char *a, const char *b)
+{
+	static unsigned char ba[65536], bb[65536];
+	FILE *fa = fopen(a, "rb"), *fb = fopen(b, "rb");
+	size_t na, nb;
+	int ok = fa && fb;
+	while (ok) {
+		na = fread(ba, 1, sizeof(ba), fa);
+		nb = fread(bb, 1, sizeof(bb), fb);
+		if (na != nb || memcmp(ba, bb, na) != 0)
+			ok = 0;
+		else if (na == 0)
+			break;
+	}
+	if (fa) fclose(fa);
+	if (fb) fclose(fb);
+	return ok;
+}
+
+/* Re-read every written media file under root and compare to its source. */
+int
+arcsync_verify_tree(const arcsync_catalog_t *cat, const char *root,
+    const arcsync_opts_t *opts)
+{
+	char p[4096];
+	struct stat sb;
+	size_t i, n = 0, bad = 0;
+	if (arcsync_path_join(p, sizeof(p), root, "manifest.tsv") != 0 || stat(p, &sb) != 0) {
+		fprintf(stderr, "arcsync: verify   %s has no manifest.tsv\n", root);
+		return 9;
+	}
+	for (i = 0; i < cat->n_assets; i++) {
+		const arcsync_asset_t *a = &cat->assets[i];
+		if (a->missing || !a->dest_rel)
+			continue;
+		n++;
+		if (arcsync_path_join(p, sizeof(p), root, a->dest_rel) != 0 ||
+		    !same_bytes(a->src_path, p)) {
+			fprintf(stderr, "arcsync: verify   MISMATCH %s\n", a->dest_rel);
+			bad++;
+		}
+	}
+	if (bad) {
+		fprintf(stderr, "arcsync: verify   %zu of %zu files differ\n", bad, n);
+		return 9;
+	}
+	if (!opts->quiet)
+		fprintf(stderr, "arcsync: verify   %zu files OK\n", n);
+	return 0;
+}

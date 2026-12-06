@@ -15,7 +15,7 @@ static const char *CSS =
 ".tile img{display:block;width:100%;height:140px;object-fit:cover;background:#e7e5e4}"
 ".tile .cap{padding:.4rem .55rem;font-size:.75rem;color:#44403c;"
 "white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
-"nav a{margin-right:1rem}";
+"nav a{margin-right:1rem}.off{opacity:.6}";
 
 static void
 write_css(const char *stage)
@@ -123,7 +123,10 @@ arcsync_write_html(const arcsync_catalog_t *cat, const arcsync_stage_t *st,
 	    nowbuf, cat->n_photos, cat->n_videos, vol_bytes / (1024.0 * 1024.0));
 	fprintf(fp, "<nav><a href=\"albums/index.html\">Albums</a>"
 	    "<a href=\"by-date/index.html\">By date</a>"
-	    "<a href=\"README.txt\">README</a></nav>\n");
+	    "<a href=\"README.txt\">README</a>");
+	if (disc_m > 1)
+		fprintf(fp, "<a href=\"set.html\">Whole set (%d discs)</a>", disc_m);
+	fprintf(fp, "</nav>\n");
 	fprintf(fp, "<h2>Sampler</h2><div class=\"grid\">\n");
 	for (i = 0, shown = 0; i < cat->n_assets && shown < 40; i++) {
 		if (cat->assets[i].missing)
@@ -267,6 +270,80 @@ arcsync_write_sidecar(const arcsync_catalog_t *cat, const arcsync_stage_t *st,
 	for (i = 0; i < cat->n_assets; i++) {
 		if (cat->assets[i].missing)
 			fprintf(fp, "%s\t%s\n", cat->assets[i].id, cat->assets[i].src_path);
+	}
+	fclose(fp);
+	return 0;
+}
+
+/*
+ * set.html + set.tsv: the whole split set on every disc. Thumbs for every
+ * asset are on every disc; tiles link only when the file is on this disc.
+ */
+int
+arcsync_write_set_index(const arcsync_catalog_t *set, const size_t *order,
+    const arcsync_stage_t *st, const arcsync_opts_t *opts, int disc_n, int disc_m)
+{
+	char path[4096];
+	FILE *fp;
+	size_t i;
+	int d, cur = 0;
+
+	arcsync_path_join(path, sizeof(path), st->stage_root, "set.html");
+	fp = fopen(path, "w");
+	if (!fp)
+		return 4;
+	fprintf(fp, "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+	    "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>");
+	arcsync_html_escape(fp, opts->title);
+	fprintf(fp, " — whole set</title><link rel=\"stylesheet\" href=\"css/style.css\">"
+	    "</head><body><h1>");
+	arcsync_html_escape(fp, opts->title);
+	fprintf(fp, " — whole set</h1>\n<p class=\"meta\">You are holding disc %d of %d · "
+	    "%zu photos · %zu videos in the set · dimmed items are on another disc</p>\n"
+	    "<nav><a href=\"index.html\">This disc</a><a href=\"set.tsv\">set.tsv</a>",
+	    disc_n, disc_m, set->n_photos, set->n_videos);
+	for (d = 1; d <= disc_m; d++)
+		fprintf(fp, "<a href=\"#disc-%d\">Disc %d</a>", d, d);
+	fprintf(fp, "</nav>\n");
+	/* order is oldest-first, disc by disc */
+	for (i = 0; i < set->n_assets; i++) {
+		const arcsync_asset_t *a = &set->assets[order[i]];
+		d = a->disc;
+		if (d != cur) {
+			fprintf(fp, "%s<h2 id=\"disc-%d\">Disc %d of %d%s</h2><div class=\"grid\">\n",
+			    cur ? "</div>\n" : "", d, d, disc_m, d == disc_n ? " (this disc)" : "");
+			cur = d;
+		}
+		if (a->missing)
+			continue;
+		{
+			if (d == disc_n) {
+				fprintf(fp, "<a class=\"tile\" href=\"");
+				arcsync_html_escape(fp, a->dest_rel);
+				fprintf(fp, "\">");
+			} else
+				fprintf(fp, "<div class=\"tile off\">");
+			fprintf(fp, "<img loading=\"lazy\" src=\"");
+			arcsync_html_escape(fp, a->thumb_rel ? a->thumb_rel : "");
+			fprintf(fp, "\" alt=\"\"><div class=\"cap\">");
+			arcsync_html_escape(fp, a->orig_name);
+			fprintf(fp, "</div><div class=\"cap\">on disc %d of %d</div>%s\n",
+			    d, disc_m, d == disc_n ? "</a>" : "</div>");
+		}
+	}
+	fprintf(fp, "</div></body></html>\n");
+	fclose(fp);
+
+	arcsync_path_join(path, sizeof(path), st->stage_root, "set.tsv");
+	fp = fopen(path, "w");
+	if (!fp)
+		return 4;
+	fprintf(fp, "disc\tid\tdest\tbytes\tname\n");
+	for (i = 0; i < set->n_assets; i++) {
+		const arcsync_asset_t *a = &set->assets[order[i]];
+		if (!a->missing)
+			fprintf(fp, "%d\t%s\t%s\t%llu\t%s\n", a->disc, a->id, a->dest_rel,
+			    (unsigned long long)a->bytes, a->orig_name);
 	}
 	fclose(fp);
 	return 0;
