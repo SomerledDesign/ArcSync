@@ -4,3 +4,6 @@ Status: --cloud derivative hunt + --dir EXIF/QuickTime dating
 - fs_dir/util: ImageIO capture date before birthtime/mtime
 - manifest.tsv quality=derivative; exit 8 unchanged for --cloud fail
 Next: Mac strip size check; album junction membership
+=== v1.2.0 — 2026-12-06 ===
+Status: whole-set index on split discs (set.html/set.tsv), --out-dir, --verify
+Next: Kevin's OK to push/tag/release + Homebrew formula

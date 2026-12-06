@@ -15,3 +15,13 @@ FDA: local-tools session may lack Full Disk Access for Photos.sqlite. Grant FDA 
 | Windows x86_64 | PRD: no Windows tool | **Paused** until a Windows box — MinGW scaffolding + in-tree ISO 9660+Joliet landed; --dir primary; --burn stub |
 
 | `--cloud` default | PRD: skip | **fail** — bare one-liner must not silently omit iCloud originals; use `--cloud skip` only when incomplete is intentional |
+
+Recorded 2026-12-06 (v1.2, Kevin: "still small"):
+
+| Topic | Decision |
+|-------|----------|
+| Folder output flag | **`--out-dir DIR`** (`--to` is taken by the date filter). Never overwrites, `--force` ignored; `--media` defaults to `none`; `--split` → `DIR/disc-N/`; not with `--out` / `--burn` |
+| Whole-set index | `set.html` + `set.tsv` on every disc of a split set only; single-disc archives unchanged |
+| Capacity | Per-disc plan reserves whole-set thumbs + ~512 B/asset HTML + 512 KiB |
+| Verify | Byte compare vs source originals (no checksum column in `manifest.tsv`); exit **9** |
+| Test hook | `ARCSYNC_MEDIA_BYTES` overrides the disc budget so `make test` can split tiny data |
