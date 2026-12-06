@@ -52,6 +52,9 @@ make && make test && make check-size
 
 # Test burn of whatever happens to be local
 ./arcsync --cloud skip --media none --out /tmp/test.iso
+
+# Straight to a drive or folder, no ISO, every copy re-read and compared (v1.2)
+./arcsync --dir ~/Pictures/2026 --out-dir /Volumes/Backup/Photos-2026 --verify
 ```
 
 ## Hard constraints
@@ -82,9 +85,28 @@ Payload budgets (thumbs + HTML + FS overhead already reserved):
 If staged payload exceeds the budget:
 
 - without `--split` → exit **5** (prints how many discs you’d need)
-- with `--split` → several self-contained `NAME-1.iso`, `NAME-2.iso`, … each with its own `index.html`
+- with `--split` → several self-contained `NAME-1.iso`, `NAME-2.iso`, … each with its own `index.html`, plus `set.html` / `set.tsv`: an index of the **whole set** on every disc (see below)
 
 A single file larger than the media is a hard fail even with `--split`.
+
+### Whole-set index on every disc (v1.2)
+
+Pick up any one disc of a split set and open `set.html`: every photo in the set, thumbnail and name, grouped under **Disc N of M**. Photos on the disc in hand link to the file; photos on other discs are dimmed and say which disc they are on. `set.tsv` is the same list as plain text (`disc`, `id`, `dest`, `bytes`, `name`).
+
+Thumbnails for the whole set are made once and copied to every disc, and the per-disc plan reserves room for them (plus the HTML), so discs still fit. Rough cost: about 15 KB per photo at the default `--thumb-size 240`, so a 20,000-photo set gives up roughly 300 MB of each disc to the index; use `--thumb-size 120` to cut that by about four.
+
+## Archive to a folder or drive (`--out-dir`, v1.2)
+
+`--out-dir DIR` writes the same `media/YYYY/MM/DD/` tree, thumbnails, gallery and `manifest.tsv` straight into `DIR` (a folder or a mounted drive). No ISO, no `hdiutil`.
+
+- **Never overwrites.** `DIR` may already exist and hold other things, but if any file ArcSync would write is already there it stops with exit **4** before writing anything. `--force` does not change that; pick a new or empty folder.
+- `--media` defaults to `none` (one tree). Add `--media dvd --split` to stage disc-sized folders `DIR/disc-1/`, `DIR/disc-2/`, … each with the whole-set index, ready to burn later.
+- Cannot be combined with `--out` or `--burn` (exit 1).
+- If a run fails partway, the partial tree is left in place and the path is printed; nothing is deleted.
+
+## Verify (`--verify`, v1.2)
+
+`--verify` re-reads every copied media file after writing and compares it byte-for-byte with the source. Folders are read directly; ISOs are attached read-only with `hdiutil attach` at a private mount point and detached afterwards. With `--burn`, the ISO is verified before burning (the burned disc itself is not re-read). Any mismatch → exit **9**.
 
 ## Cloud policy (`--cloud`)
 
@@ -135,6 +157,8 @@ media/YYYY/MM/DD/          real files (byte-for-byte)
 by-date/index.html
 missing.txt
 manifest.tsv
+set.html                   whole-set index (split sets only)
+set.tsv
 ```
 
 ## Exit status
@@ -150,6 +174,9 @@ manifest.tsv
 | 6 | `hdiutil` failed |
 | 7 | Interrupted |
 | 8 | `--cloud fail` and a non-local original |
+| 9 | `--verify` found a copy that differs from its source |
+
+`--out-dir` uses existing codes: 4 when a destination file already exists, 1 when combined with `--out` or `--burn`.
 
 ## Build
 

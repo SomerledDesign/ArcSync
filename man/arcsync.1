@@ -1,4 +1,4 @@
-.Dd November 9, 2026
+.Dd December 6, 2026
 .Dt ARCSYNC 1
 .Os Darwin
 .Sh NAME
@@ -10,10 +10,11 @@
 .Op Fl -json
 .Op Fl -force
 .Op Fl -library Ar path | Fl -dir Ar path
-.Op Fl -out Ar path
+.Op Fl -out Ar path | Fl -out-dir Ar dir
 .Op Fl -media Ar cd Ns | Ns Ar dvd Ns | Ns Ar dvd-dl Ns | Ns Ar bd Ns | Ns Ar none
 .Op Fl -split
 .Op Fl -burn
+.Op Fl -verify
 .Op Fl -volume-name Ar name
 .Op Fl -from Ar YYYY-MM-DD
 .Op Fl -to Ar YYYY-MM-DD
@@ -38,6 +39,10 @@ With
 it then runs
 .Nm hdiutil burn
 on that ISO.
+With
+.Fl -out-dir ,
+it writes the same tree straight into a folder or mounted volume instead of an
+ISO.
 .Pp
 It is a small terminal tool: no GUI, no PhotoKit, no iCloud download inside the
 binary. Originals are copied byte-for-byte when they are already on this Mac.
@@ -76,13 +81,55 @@ Capacity profile:
 (23000 MiB), or
 .Ar none
 (unlimited).
+.It Fl -out-dir Ar dir
+Write the archive (dated
+.Pa media/
+tree, thumbnails, HTML gallery, manifest) directly into
+.Ar dir ,
+a folder or a mounted drive; no ISO is made.
+.Ar dir
+is created if needed and may already hold other files, but
+.Nm
+never overwrites: if any file it would write already exists it exits 4 before
+writing anything, even with
+.Fl -force .
+.Fl -media
+defaults to
+.Ar none
+here; give
+.Fl -media
+and
+.Fl -split
+to stage disc-sized folders
+.Pa dir/disc-1/ , dir/disc-2/ , ...
+for burning later.
+Cannot be combined with
+.Fl -out
+or
+.Fl -burn .
 .It Fl -split
 If the staged payload exceeds media capacity, emit multiple self-contained ISOs
-instead of failing.
+instead of failing. Every disc also carries
+.Pa set.html
+and
+.Pa set.tsv ,
+an index of the whole set: every photo's thumbnail grouped under
+.Dq Disc N of M ,
+linked when the file is on the disc in hand and dimmed when it is on another.
+Thumbnails for the whole set are on every disc, and the per-disc capacity
+plan reserves room for them.
 .It Fl -burn
 After writing the ISO, burn it with
 .Nm hdiutil burn
 (optical drive required). The ISO file is kept.
+.It Fl -verify
+After writing, re-read every copied media file and compare it byte-for-byte
+with its source. ISOs are attached read-only with
+.Nm hdiutil attach
+at a private mount point and detached afterwards; with
+.Fl -burn
+the ISO is verified before burning (the burned disc itself is not re-read).
+Exits 9 on any mismatch.
 .It Fl -volume-name Ar name
 Disc volume label. Default
 .Pa ARCSYNC_YYYYMMDD .
@@ -122,7 +169,8 @@ Final summary as one JSON object on stdout.
 .It Fl -force
 Overwrite an existing
 .Fl -out
-path.
+path. Has no effect on
+.Fl -out-dir .
 .It Fl h , Fl -help
 Print usage and exit 0.
 .It Fl -version
@@ -242,7 +290,10 @@ Library unreadable or schema unrecognized.
 No assets matched filters.
 .It 4
 Staging I/O error (disk full, permission, overwrite without
-.Fl -force ) .
+.Fl -force ,
+or an existing file in the
+.Fl -out-dir
+destination).
 .It 5
 Payload exceeds media capacity and
 .Fl -split
@@ -256,6 +307,9 @@ Interrupted (SIGINT/SIGTERM).
 Cloud mode
 .Ar fail
 (the default) and at least one selected asset is not a local original.
+.It 9
+.Fl -verify
+found a written file that differs from its source.
 .El
 .Sh FILES
 .Bl -tag -width Ds
@@ -263,6 +317,8 @@ Cloud mode
 Default Photos library.
 .It Pa $TMPDIR/arcsync-<pid>/
 Staging work root (removed on success).
+.It Pa $TMPDIR/arcsync-<pid>-thumbs/
+Thumbnails for the whole set, made once and copied to each disc (removed).
 .It Pa ./arcsync-YYYYMMDD.iso
 Default output path.
 .El
@@ -281,7 +337,20 @@ media/YYYY/MM/DD/          real files (byte-for-byte)
 by-date/index.html
 missing.txt
 manifest.tsv
+set.html                   whole-set index (split sets only)
+set.tsv                    disc / id / path / bytes / name for the set
 .Ed
+.Sh ENVIRONMENT
+.Bl -tag -width Ds
+.It Ev ARCSYNC_MEDIA_BYTES
+Testing hook: override the per-disc budget in bytes for any
+.Fl -media
+other than
+.Ar none ,
+so
+.Fl -split
+can be exercised with tiny inputs.
+.El
 .Sh AUTORUN
 True auto-open of HTML is not possible on modern macOS. The hybrid image uses
 HFS open-folder so Finder shows the volume root, where
@@ -315,6 +384,14 @@ Professional tree already on a NAS:
 Test burn of whatever happens to be local:
 .Pp
 .Dl arcsync --cloud skip --media none --out /tmp/test.iso
+.Pp
+Archive straight to an external drive and check every copy:
+.Pp
+.Dl arcsync --dir ~/Pictures/2026 --out-dir /Volumes/Backup/Photos-2026 --verify
+.Pp
+Stage DVD-sized folders, each with the whole-set index, to burn later:
+.Pp
+.Dl arcsync --media dvd --split --out-dir ~/Desktop/family-discs
 .Pp
 Folder archive plus burn to optical media:
 .Pp
