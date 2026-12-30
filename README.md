@@ -16,6 +16,8 @@ This tool does only that.
 
 ## Install (Homebrew)
 
+Homebrew installs ArcSync 1.2.0. To update an earlier version, run \`brew update\` and \`brew upgrade arcsync\`.
+
 ```sh
 brew tap SomerledDesign/homebrew-tap
 brew install arcsync
