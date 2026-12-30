@@ -2,6 +2,8 @@
 
 Archive a macOS Photos library (or a plain photo folder) to a hybrid CD/DVD/Blu-ray `.iso` with a dated media tree and a static HTML gallery.
 
+More from Somerled Design, including electronics kits, at [shop.somerled.design](https://shop.somerled.design).
+
 > Win32 asm photo-CD tools, 1998; this is that program after the API grew up.
 
 It is the 2026 terminal equivalent of those late-90s “burn my pictures to a CD with a browser index” apps — no GUI, tiny binary, man page, brew-installable.
